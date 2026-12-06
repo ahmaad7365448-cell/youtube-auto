@@ -1,0 +1,55 @@
+name: YouTube Auto Publisher
+
+on:
+  schedule:
+    # يعمل الساعة 11:00 و 18:00 بتوقيت UTC (يعادل 14:00 و 21:00 بتوقيت +03:00)
+    - cron: '0 11,18 * * *'
+  workflow_dispatch: # يتيح لك التشغيل اليدوي للتجربة في أي وقت
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install FFmpeg and Arabic fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore secrets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YOUTUBE_CLIENT_SECRETS: ${{ secrets.YOUTUBE_CLIENT_SECRETS }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          echo "GEMINI_API_KEY=$GEMINI_API_KEY" > .env
+          echo "PEXELS_API_KEY=$PEXELS_API_KEY" >> .env
+          echo "YOUTUBE_CLIENT_SECRETS=client_secrets.json" >> .env
+          printf '%s' "$YOUTUBE_CLIENT_SECRETS" > client_secrets.json
+          printf '%s' "$YOUTUBE_TOKEN" > token.json
+
+      - name: Run YouTube Automation
+        run: python main.py
+
+      - name: Save updated topics and history
+        run: |
+          git config user.name "YouTube Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add topics.txt history.txt
+          git commit -m "Update topics and history" || exit 0
+          git push
